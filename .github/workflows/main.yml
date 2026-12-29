@@ -15,8 +15,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Select ESP32
-        run: idf.py set-target esp32
-
-      - name: Compile Embedded C project
-        run: idf.py build
+      - name: Initialize ESP-IDF and build
+        shell: bash
+        run: |
+          source /opt/esp/idf/export.sh
+          idf.py set-target esp32
+          idf.py build
