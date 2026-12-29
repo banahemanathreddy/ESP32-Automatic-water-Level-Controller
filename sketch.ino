@@ -5,39 +5,27 @@
 #define MANUAL_PIN 21
 #define LED_PIN 22
 
-const float EMPTY_DISTANCE = 100.0;
-const float FULL_DISTANCE = 10.0;
+#define EMPTY_DISTANCE 100.0
+#define FULL_DISTANCE 10.0
 
-const float MOTOR_ON_LEVEL = 20.0;
-const float MOTOR_OFF_LEVEL = 90.0;
+#define MOTOR_ON_LEVEL 20.0
+#define MOTOR_OFF_LEVEL 90.0
 
-bool motorState = false;
+int motorState = 0;
 
-void setup() {
-  Serial.begin(115200);
+float distance;
+float level;
 
-  pinMode(TRIG_PIN, OUTPUT);
-  pinMode(ECHO_PIN, INPUT);
-  pinMode(RELAY_PIN, OUTPUT);
-  pinMode(MODE_PIN, INPUT);
-  pinMode(MANUAL_PIN, INPUT);
-  pinMode(LED_PIN, OUTPUT);
+long duration;
 
-  digitalWrite(RELAY_PIN, LOW);
-  digitalWrite(LED_PIN, LOW);
+int mode;
+int manualCommand;
 
-  Serial.println("SMART WATER TANK CONTROLLER");
-  Serial.println("----------------------------");
-}
 
-void loop() {
+/* Sensor reading function */
 
-  int mode = digitalRead(MODE_PIN);
-
-  if (mode == LOW) {
-
-    // AUTOMATIC MODE
-
+void readSensor()
+{
     digitalWrite(TRIG_PIN, LOW);
     delayMicroseconds(2);
 
@@ -46,69 +34,153 @@ void loop() {
 
     digitalWrite(TRIG_PIN, LOW);
 
-    long duration = pulseIn(ECHO_PIN, HIGH, 30000);
+    duration = pulseIn(ECHO_PIN, HIGH, 30000);
 
-    if (duration == 0) {
-      motorState = false;
-      Serial.println("Sensor Error!");
+    distance = duration * 0.0343 / 2;
+}
+
+
+/* Water level calculation */
+
+void calculateLevel()
+{
+    level = ((EMPTY_DISTANCE - distance) /
+            (EMPTY_DISTANCE - FULL_DISTANCE)) * 100;
+
+    if (level < 0)
+    {
+        level = 0;
     }
-    else {
-      float distance = duration * 0.0343 / 2;
 
-      if (distance < FULL_DISTANCE - 1 ||
-          distance > EMPTY_DISTANCE + 2) {
+    if (level > 100)
+    {
+        level = 100;
+    }
+}
 
-        motorState = false;
+
+/* Automatic mode function */
+
+void automaticMode()
+{
+    readSensor();
+
+    if (duration == 0)
+    {
+        motorState = 0;
+
+        Serial.println("Sensor Error!");
+    }
+    else if (distance < FULL_DISTANCE - 1 ||
+             distance > EMPTY_DISTANCE + 2)
+    {
+        motorState = 0;
+
         Serial.println("Invalid sensor reading!");
-      }
-      else {
-        float level =
-          ((EMPTY_DISTANCE - distance) /
-          (EMPTY_DISTANCE - FULL_DISTANCE)) * 100;
-
-        level = constrain(level, 0, 100);
+    }
+    else
+    {
+        calculateLevel();
 
         Serial.print("Water Level: ");
         Serial.print(level);
         Serial.println("%");
 
-        if (level <= MOTOR_ON_LEVEL) {
-          motorState = true;
+        if (level <= MOTOR_ON_LEVEL)
+        {
+            motorState = 1;
         }
-        else if (level >= MOTOR_OFF_LEVEL) {
-          motorState = false;
+        else if (level >= MOTOR_OFF_LEVEL)
+        {
+            motorState = 0;
         }
-      }
     }
 
     Serial.println("MODE: AUTO");
+}
 
-  }
-  else {
 
-    // MANUAL MODE
+/* Manual mode function */
 
-    int manualCommand = digitalRead(MANUAL_PIN);
+void manualMode()
+{
+    manualCommand = digitalRead(MANUAL_PIN);
 
-    if (manualCommand == HIGH) {
-      motorState = true;
+    if (manualCommand == HIGH)
+    {
+        motorState = 1;
     }
-    else {
-      motorState = false;
+    else
+    {
+        motorState = 0;
     }
 
     Serial.println("MODE: MANUAL");
-  }
+}
 
-  // OUTPUT CONTROL
 
-  digitalWrite(RELAY_PIN, motorState ? HIGH : LOW);
-  digitalWrite(LED_PIN, motorState ? HIGH : LOW);
+/* Relay and LED control */
 
-  Serial.print("MOTOR STATUS: ");
-  Serial.println(motorState ? "ON" : "OFF");
+void outputControl()
+{
+    if (motorState == 1)
+    {
+        digitalWrite(RELAY_PIN, HIGH);
+        digitalWrite(LED_PIN, HIGH);
 
-  Serial.println("----------------------------");
+        Serial.println("MOTOR STATUS: ON");
+    }
+    else
+    {
+        digitalWrite(RELAY_PIN, LOW);
+        digitalWrite(LED_PIN, LOW);
 
-  delay(1000);
+        Serial.println("MOTOR STATUS: OFF");
+    }
+
+    Serial.println("----------------------------");
+}
+
+
+/* Initialization */
+
+void setup()
+{
+    Serial.begin(115200);
+
+    pinMode(TRIG_PIN, OUTPUT);
+    pinMode(ECHO_PIN, INPUT);
+
+    pinMode(RELAY_PIN, OUTPUT);
+    pinMode(MODE_PIN, INPUT);
+
+    pinMode(MANUAL_PIN, INPUT);
+    pinMode(LED_PIN, OUTPUT);
+
+    digitalWrite(RELAY_PIN, LOW);
+    digitalWrite(LED_PIN, LOW);
+
+    Serial.println("SMART WATER TANK CONTROLLER");
+    Serial.println("----------------------------");
+}
+
+
+/* Main execution */
+
+void loop()
+{
+    mode = digitalRead(MODE_PIN);
+
+    if (mode == LOW)
+    {
+        automaticMode();
+    }
+    else
+    {
+        manualMode();
+    }
+
+    outputControl();
+
+    delay(1000);
 }
